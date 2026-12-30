@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NEON TIDE — Miami Afterdark</title>
+<style>
+:root{--pink:#ff42bd;--cyan:#36e8f2;--purple:#9c62ff;--ink:#090817}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--ink);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#fff}
+#game{display:block;width:100vw;height:100vh;touch-action:none}
+#ui{position:fixed;inset:0;pointer-events:none}
+.top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.brand{font-weight:900;letter-spacing:2px;font-size:clamp(15px,3vw,23px);text-shadow:0 0 14px #ff42bd}
+.brand small{display:block;font-size:9px;letter-spacing:3px;color:#b9b1d2;font-weight:600}
+.stats{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.stat{background:#100d25d9;border:1px solid #ffffff2b;border-radius:12px;padding:7px 11px;min-width:68px;text-align:center;backdrop-filter:blur(8px)}
+.stat b{display:block;font-size:17px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.stat span{font-size:9px;letter-spacing:1.3px;color:#aaa3c3}
+#health{color:#ff5cbd}
+#message{position:absolute;top:82px;left:50%;transform:translateX(-50%);font-weight:800;letter-spacing:2px;font-size:12px;color:#fff;text-shadow:0 0 12px var(--cyan);text-align:center;white-space:nowrap}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,#090817b8,#090817e8);pointer-events:auto;padding:18px}
+.panel{width:min(490px,94vw);padding:26px 23px;border:1px solid #ff42bd88;border-radius:22px;background:linear-gradient(145deg,#211333f5,#0b1028f5);box-shadow:0 0 45px #a13eff26;text-align:center}
+h1{font-size:clamp(34px,9vw,56px);line-height:.95;margin:0;color:#fff;letter-spacing:2px;text-shadow:3px 3px 0 #8e36ba,0 0 24px #ff42bd}
+.kicker{color:var(--cyan);letter-spacing:4px;font-size:10px;font-weight:800;margin:10px 0 18px}
+.panel p{color:#c8c1db;line-height:1.55;font-size:14px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:17px 0;text-align:left}
+.controls div{background:#ffffff0b;border:1px solid #ffffff16;border-radius:10px;padding:9px;font-size:12px;color:#e4def1}
+.controls strong{color:var(--pink)}
+button{border:0;border-radius:999px;background:linear-gradient(90deg,#ff42bd,#a65cff);color:#fff;font-weight:900;letter-spacing:1px;padding:14px 28px;font-size:14px;box-shadow:0 0 22px #ff42bd55;cursor:pointer}
+.note{font-size:10px!important;color:#8f88aa!important;margin-bottom:0}
+.hidden{display:none!important}
+#surgeBar{position:absolute;bottom:17px;left:50%;transform:translateX(-50%);width:min(280px,55vw);height:7px;border-radius:9px;background:#ffffff20;overflow:hidden}
+#surgeFill{height:100%;width:0;background:linear-gradient(90deg,#26d9f0,#ff42bd);box-shadow:0 0 12px #36e8f2}
+#surgeLabel{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:#c8c1db;white-space:nowrap}
+#mobile{position:absolute;bottom:25px;left:16px;display:none;pointer-events:auto;gap:8px}
+#mobile button{padding:12px 15px;font-size:12px;opacity:.8}
+@media (pointer:coarse){#mobile{display:flex}.top{top:9px}.stat{padding:5px 8px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+ <div class="top">
+  <div class="brand">NEON TIDE<small>MIAMI AFTERDARK</small></div>
+  <div class="stats">
+   <div class="stat"><b id="time">00:00</b><span>TIME</span></div>
+   <div class="stat"><b id="health">♥ ♥ ♥</b><span>HEALTH</span></div>
+   <div class="stat"><b id="energy">0 / 5</b><span>ENERGY</span></div>
+  </div>
+ </div>
+ <div id="message">COLLECT 5 ENERGY SHARDS • SURVIVE THE TIDE</div>
+ <div id="surgeLabel">NEXT NEON TIDE</div><div id="surgeBar"><div id="surgeFill"></div></div>
+ <div id="mobile"><button id="dashBtn">DASH</button><button id="pulseBtn">PULSE</button></div>
+ <div id="overlay">
+  <div class="panel">
+   <h1 id="panelTitle">NEON<br>TIDE</h1>
+   <div class="kicker">A MIAMI AFTERDARK SURVIVAL GAME</div>
+   <p id="panelText">The city's energy grid has fractured. Collect five neon shards, dodge the rogue drones and survive the rising Neon Tide.</p>
+   <div class="controls">
+    <div><strong>MOVE</strong><br>W A S D / Arrow keys</div>
+    <div><strong>DASH</strong><br>Spacebar</div>
+    <div><strong>ENERGY PULSE</strong><br>Click / tap PULSE</div>
+    <div><strong>GOAL</strong><br>Collect 5 shards</div>
+   </div>
+   <button id="startBtn">ENTER MIAMI</button>
+   <p class="note">Best played on desktop. On mobile, use the on-screen buttons and swipe to move.</p>
+  </div>
+ </div>
+</div>
+<script>
+(() => {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=innerWidth,H=innerHeight,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const pink='#ff42bd',cyan='#36e8f2',purple='#9c62ff';
+const mapW=13,mapH=13,tileW=54,tileH=27;
+let player,enemies,shards,particles,keys={},running=false,ended=false,elapsed=0,last=0,spawn=0,surge=0,pulseCooldown=0,dashCooldown=0,score=0,shake=0,swipe=null;
+const iso=(x,y,z=0)=>({x:(x-y)*tileW/2,y:(x+y)*tileH/2-z});
+function project(x,y,z=0){let p=iso(x-mapW/2,y-mapH/2,z);return {x:W/2+p.x,y:H/2+30+p.y}}
+function reset(){
+ player={x:6.5,y:6.5,hp:3,inv:0,dx:0,dy:0};
+ enemies=[];shards=[];particles=[];elapsed=0;spawn=0;surge=0;pulseCooldown=0;dashCooldown=0;score=0;shake=0;
+ for(let i=0;i<5;i++)spawnShard();
+}
+function randEdge(){let side=Math.floor(Math.random()*4);return side===0?{x:Math.random()*mapW,y:.2}:side===1?{x:mapW-.2,y:Math.random()*mapH}:side===2?{x:Math.random()*mapW,y:mapH-.2}:{x:.2,y:Math.random()*mapH}}
+function spawnShard(){let x=1+Math.random()*(mapW-2),y=1+Math.random()*(mapH-2);if(player&&Math.hypot(x-player.x,y-player.y)<2){x=2;y=2}shards.push({x,y,phase:Math.random()*6})}
+function spawnEnemy(){let p=randEdge();enemies.push({...p,speed:.72+Math.random()*.25,phase:Math.random()*6})}
+function burst(x,y,color,n=10){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*3,vy:(Math.random()-.5)*3,life:.45+Math.random()*.4,color})}
+function drawTile(x,y,raised=false,warning=false){
+ const p=project(x,y,raised?12:0),w=tileW/2,h=tileH/2;
+ ctx.beginPath();ctx.moveTo(p.x,p.y-h);ctx.lineTo(p.x+w,p.y);ctx.lineTo(p.x,p.y+h);ctx.lineTo(p.x-w,p.y);ctx.closePath();
+ ctx.fillStyle=warning?'#1a6670':((x+y)%2?'#17142f':'#1d1738');ctx.fill();
+ ctx.strokeStyle=warning?'#36e8f288':'#ffffff12';ctx.lineWidth=1;ctx.stroke();
+ if(raised){ctx.fillStyle='#33265c';ctx.beginPath();ctx.moveTo(p.x-w,p.y);ctx.lineTo(p.x,p.y+h);ctx.lineTo(p.x,p.y+h+7);ctx.lineTo(p.x-w,p.y+7);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(p.x+w,p.y);ctx.lineTo(p.x,p.y+h);ctx.lineTo(p.x,p.y+h+7);ctx.lineTo(p.x+w,p.y+7);ctx.closePath();ctx.fillStyle='#493078';ctx.fill()}
+}
+function drawPalm(x,y){
+ const p=project(x,y);ctx.save();ctx.translate(p.x,p.y);
+ ctx.strokeStyle='#b76aff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-5,-24,0,-47);ctx.stroke();
+ for(let i=0;i<7;i++){let a=-Math.PI+i*Math.PI/6;ctx.strokeStyle=i%2?cyan:pink;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-45);ctx.quadraticCurveTo(Math.cos(a)*18,-56+Math.sin(a)*8,Math.cos(a)*31,-45+Math.sin(a)*15);ctx.stroke()}
+ ctx.restore()
+}
+function drawWorld(){
+ ctx.fillStyle='#0a0920';ctx.fillRect(0,0,W,H);
+ // distant Miami skyline
+ for(let i=0;i<17;i++){let x=i*W/15-30,bh=45+(i*37%100);ctx.fillStyle=i%2?'#15112e':'#1b1238';ctx.fillRect(x,H*.18-bh,W/18,bh+H*.18);for(let yy=H*.18-bh+10;yy<H*.18-5;yy+=13)for(let xx=x+6;xx<x+W/18-4;xx+=10){ctx.fillStyle=(i+Math.floor(yy))%3?'#ff42bd55':'#36e8f255';ctx.fillRect(xx,yy,3,5)}}
+ // sea glow
+ let grad=ctx.createLinearGradient(0,H*.18,0,H);grad.addColorStop(0,'#11112f');grad.addColorStop(1,'#080817');ctx.fillStyle=grad;ctx.fillRect(0,H*.18,W,H*.82);
+ // grid
+ let elevated=[[3,3],[4,3],[9,3],[10,3],[2,8],[3,8],[9,9],[10,9],[6,2],[7,2]];
+ for(let s=0;s<mapW+mapH;s++)for(let x=0;x<mapW;x++){let y=s-x;if(y>=0&&y<mapH){let high=elevated.some(a=>a[0]===x&&a[1]===y);let warning=surge>12&&!high&&Math.sin(elapsed*2+x+y)>-.3;drawTile(x,y,high,warning)}}
+ drawPalm(1.1,2);drawPalm(11.5,4);drawPalm(2,11.3);drawPalm(11,11);
+ // decorative art deco buildings
+ [[1.3,5.2,38,75],[11.4,7,42,95],[5.5,1.1,34,60]].forEach(([x,y,w,h])=>{let p=project(x,y);ctx.fillStyle='#251743';ctx.fillRect(p.x-w/2,p.y-h,w,h);ctx.fillStyle='#ff42bd';ctx.fillRect(p.x-w/2,p.y-h,w,3);for(let yy=p.y-h+12;yy<p.y-8;yy+=13)for(let xx=p.x-w/2+7;xx<p.x+w/2-5;xx+=12){ctx.fillStyle='#36e8f2aa';ctx.fillRect(xx,yy,4,6)}});
+}
+function drawCharacter(x,y,color,scale=1,glow=true){
+ let p=project(x,y);ctx.save();ctx.translate(p.x,p.y);
+ ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,1,13*scale,6*scale,0,0,Math.PI*2);ctx.fill();
+ if(glow){ctx.shadowColor=color;ctx.shadowBlur=18}
+ ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,-13*scale,9*scale,13*scale,0,0,Math.PI*2);ctx.fill();
+ ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-3*scale,-17*scale,2*scale,0,Math.PI*2);ctx.arc(3*scale,-17*scale,2*scale,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#fff9';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-6*scale,-4*scale);ctx.lineTo(-9*scale,3*scale);ctx.moveTo(6*scale,-4*scale);ctx.lineTo(9*scale,3*scale);ctx.stroke();ctx.restore()
+}
+function draw(){
+ drawWorld();
+ // shards
+ shards.forEach(s=>{let p=project(s.x,s.y,10+Math.sin(elapsed*3+s.phase)*5);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.PI/4);ctx.shadowColor=cyan;ctx.shadowBlur=18;ctx.fillStyle=cyan;ctx.fillRect(-6,-6,12,12);ctx.restore()});
+ // entities sorted by y
+ let all=[...enemies.map(e=>({...e,type:'enemy'})),{...player,type:'player'}].sort((a,b)=>a.y-b.y);
+ all.forEach(o=>{if(o.type==='enemy'){let p=project(o.x,o.y,5);ctx.save();ctx.translate(p.x,p.y);ctx.shadowColor=pink;ctx.shadowBlur=15;ctx.fillStyle='#ff3f9f';ctx.beginPath();ctx.arc(0,-9,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(-4,-12,3,3);ctx.fillRect(2,-12,3,3);ctx.strokeStyle=cyan;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-12,-9);ctx.lineTo(-17,-15);ctx.moveTo(12,-9);ctx.lineTo(17,-15);ctx.stroke();ctx.restore()}else{if(player.inv>0&&Math.floor(elapsed*14)%2===0)return;drawCharacter(player.x,player.y,'#35efff',1.12)}});
+ particles.forEach(a=>{let p=project(a.x,a.y);ctx.globalAlpha=Math.max(0,a.life);ctx.fillStyle=a.color;ctx.fillRect(p.x,p.y,3,3);ctx.globalAlpha=1});
+ // pulse ring
+ if(player.pulseVisual>0){let p=project(player.x,player.y);ctx.strokeStyle=cyan;ctx.lineWidth=3;ctx.globalAlpha=player.pulseVisual;ctx.beginPath();ctx.ellipse(p.x,p.y,55*(1-player.pulseVisual)+8,27*(1-player.pulseVisual)+4,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+}
+function update(dt){
+ elapsed+=dt;spawn+=dt;surge+=dt;pulseCooldown=Math.max(0,pulseCooldown-dt);dashCooldown=Math.max(0,dashCooldown-dt);player.inv=Math.max(0,player.inv-dt);player.pulseVisual=Math.max(0,(player.pulseVisual||0)-dt*2);
+ if(spawn>Math.max(1.3,4.2-elapsed*.025)){spawn=0;if(enemies.length<13)spawnEnemy()}
+ if(surge>18){surge=0;burst(player.x,player.y,cyan,22);enemies.forEach(e=>e.speed+=.08)}
+ let dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+ let len=Math.hypot(dx,dy)||1;player.x+=dx/len*dt*3.5;player.y+=dy/len*dt*3.5;player.x=Math.max(.3,Math.min(mapW-.3,player.x));player.y=Math.max(.3,Math.min(mapH-.3,player.y));
+ enemies.forEach(e=>{let ex=player.x-e.x,ey=player.y-e.y,l=Math.hypot(ex,ey)||1;e.x+=ex/l*e.speed*dt;e.y+=ey/l*e.speed*dt;if(l<.62&&player.inv<=0){player.hp--;player.inv=1.25;shake=8;burst(player.x,player.y,pink,14)}});
+ shards=shards.filter(s=>{if(Math.hypot(s.x-player.x,s.y-player.y)<.65){score++;burst(s.x,s.y,cyan,14);if(score<5)spawnShard();return false}return true});
+ particles.forEach(a=>{a.x+=a.vx*dt;a.y+=a.vy*dt;a.life-=dt});particles=particles.filter(a=>a.life>0);
+ // Tide danger: low ground is hazardous during the final 4 seconds of each cycle.
+ if(surge>14){let high=[[3,3],[4,3],[9,3],[10,3],[2,8],[3,8],[9,9],[10,9],[6,2],[7,2]].some(([x,y])=>Math.hypot(player.x-x,player.y-y)<.9);if(!high&&Math.random()<dt*.9&&player.inv<=0){player.hp--;player.inv=.9;burst(player.x,player.y,cyan,12)}}
+ if(player.hp<=0){finish(false);return}
+ if(score>=5&&elapsed>=45){finish(true);return}
+ $('time').textContent=fmt(elapsed);$('health').textContent='♥ '.repeat(player.hp).trim()||'—';$('energy').textContent=score+' / 5';$('surgeFill').style.width=(surge/18*100)+'%';
+ $('surgeLabel').textContent=surge>14?'⚠ NEON TIDE — FIND HIGH GROUND':'NEXT NEON TIDE';
+ $('message').textContent=score>=5?'SHARDS SECURED • SURVIVE UNTIL EXTRACTION':'COLLECT 5 ENERGY SHARDS • SURVIVE THE TIDE';
+}
+function fmt(t){return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function finish(win){running=false;ended=true;$('panelTitle').innerHTML=win?'MIAMI<br>RESTORED':'SIGNAL<br>LOST';$('panelText').textContent=win?'You gathered the energy shards and survived the Neon Tide. Miami still has a future. Your survival time: '+fmt(elapsed)+'.':'The Neon Tide caught you. You survived for '+fmt(elapsed)+' and collected '+score+' shards. Give Miami another chance.';$('startBtn').textContent='PLAY AGAIN';$('overlay').classList.remove('hidden')}
+function dash(){if(!running||dashCooldown>0)return;let dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);if(!dx&&!dy)dy=-1;let l=Math.hypot(dx,dy);player.x=Math.max(.3,Math.min(mapW-.3,player.x+dx/l*1.6));player.y=Math.max(.3,Math.min(mapH-.3,player.y+dy/l*1.6));player.inv=.35;dashCooldown=2;burst(player.x,player.y,purple,16)}
+function pulse(){if(!running||pulseCooldown>0)return;player.pulseVisual=.5;pulseCooldown=3;enemies=enemies.filter(e=>{let hit=Math.hypot(e.x-player.x,e.y-player.y)<2.1;if(hit)burst(e.x,e.y,pink,12);return !hit})}
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;if(k===' ')dash();if(k==='e')pulse()},{passive:false});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+$('startBtn').onclick=()=>{reset();ended=false;running=true;$('overlay').classList.add('hidden');last=performance.now()};
+$('dashBtn').onclick=dash;$('pulseBtn').onclick=pulse;
+canvas.addEventListener('pointerdown',e=>{swipe={x:e.clientX,y:e.clientY};if(e.pointerType==='mouse')pulse()});
+canvas.addEventListener('pointermove',e=>{if(!swipe||e.pointerType==='mouse')return;let dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.hypot(dx,dy)>12){keys={};if(Math.abs(dx)>Math.abs(dy))keys[dx>0?'d':'a']=true;else keys[dy>0?'s':'w']=true;swipe={x:e.clientX,y:e.clientY}}});
+canvas.addEventListener('pointerup',()=>{swipe=null;keys={}});
+function frame(now){let dt=Math.min((now-last)/1000||0,.04);last=now;if(running)update(dt);draw();requestAnimationFrame(frame)}
+reset();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
